@@ -119,6 +119,13 @@
     min-height:44px;height:44px;padding:0 12px;border-radius:22px;background:#fff;color:var(--green);
     border:2px solid #CFE0C3;font-size:.85rem;letter-spacing:.04em;display:flex;align-items:center;gap:4px;flex:none
   }
+  /* タイトル画面：ゲーム置き場へ戻るリンク */
+  .btn-portal{
+    align-self:flex-start;text-decoration:none;font-family:var(--deco);font-weight:700;
+    position:relative;z-index:1
+  }
+  .btn-portal:hover{filter:brightness(1.06)}
+  .btn-portal:focus-visible{outline:3px solid #2F6F8F;outline-offset:2px}
   .btn-home.confirm{background:#FFF3DC;color:#8A3F1C;border-color:#E59A55}
 
   /* ===== ゲーム画面 ===== */
@@ -250,6 +257,11 @@
 
   <!-- ===== タイトル画面 ===== -->
   <section id="screenTitle" class="screen active" aria-labelledby="ttl">
+    <!-- ゲーム置き場（一覧ページ）へ戻る -->
+    <a class="btn-home btn-portal" href="https://darakko02.github.io/">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"></path></svg>
+      ゲーム置き場へ
+    </a>
     <div class="art-area"><canvas id="titleScene" class="title-scene" aria-hidden="true"></canvas></div>
     <h1 id="ttl" class="title-name">井の中の蛙</h1>
     <!-- 文章は文節ごとに <span class="ph"> で区切り、行の途中で単語が切れないようにする -->
@@ -1078,6 +1090,7 @@ function startGame() {
   state.round = 0;
   state.total = 0;
   state.history = [];
+  countPlay('started');  // プレイ回数 +1（「はじめる」「もう一度」）
   showScreen('screenGame');
   nextRound();
 }
@@ -1205,6 +1218,7 @@ function showFinal() {
   ).join('');
   $('shareBtn').href = makeShareUrl(t);
   resetRankForm();
+  countPlay('finished');  // 最後まで遊んだ回数 +1
   showScreen('screenFinal');
 }
 
@@ -1293,6 +1307,31 @@ async function fetchRanking() {
     };
   // 同じ点数なら先に登録した人が上
   }).sort((a, b) => b.score - a.score || a.createdAt.localeCompare(b.createdAt));
+}
+
+/* =========================================================
+   プレイ回数のカウント（Firebase Firestore）
+   plays/inonakano-kawazu の started（はじめた回数）と
+   finished（3ラウンド最後まで遊んだ回数）を +1 する。
+   画面には表示しない。Firebase コンソールの Firestore で確認する。
+   ========================================================= */
+const PLAY_DOC_ID = 'inonakano-kawazu';
+// 自分のパソコンで動作確認しているときは数えない
+const isLocalTest = () => location.protocol === 'file:' ||
+  ['localhost', '127.0.0.1', '[::1]', ''].includes(location.hostname);
+
+function countPlay(field) {
+  if (!firebaseReady() || isLocalTest()) return;
+  const docName = `projects/${firebaseConfig.projectId}/databases/(default)/documents/plays/${PLAY_DOC_ID}`;
+  const body = {
+    writes: [{
+      transform: { document: docName, fieldTransforms: [{ fieldPath: field, increment: { integerValue: '1' } }] },
+    }],
+  };
+  // 失敗してもゲームには影響させない（keepalive：画面を閉じても送信を続ける）
+  fetch(`${firestoreBase()}:commit?key=${encodeURIComponent(firebaseConfig.apiKey)}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), keepalive: true,
+  }).catch(() => {});
 }
 
 function setRankMsg(text, kind) {
